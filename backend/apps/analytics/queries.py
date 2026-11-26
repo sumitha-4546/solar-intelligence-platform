@@ -4,6 +4,7 @@ Shared query, filtering, ranking, and aggregation helpers for Analytics APIs.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Mapping
 
 from rest_framework.exceptions import NotFound, ValidationError
@@ -40,6 +41,8 @@ def resolve_run(run_id_param: str | int | None) -> AnalysisRun | None:
         run_id = int(run_id_param)
     except (TypeError, ValueError) as exc:
         raise ValidationError({"run_id": "run_id must be a positive integer."}) from exc
+    if run_id < 1:
+        raise ValidationError({"run_id": "run_id must be a positive integer."})
     run = AnalysisRun.objects.filter(run_id=run_id).first()
     if run is None:
         raise NotFound(f"AnalysisRun #{run_id} was not found.")
@@ -54,6 +57,8 @@ def _parse_optional_float(params: Mapping[str, Any], key: str, *, min_val: float
         val = float(raw)
     except (TypeError, ValueError) as exc:
         raise ValidationError({key: f"{key} must be a valid number."}) from exc
+    if not math.isfinite(val):
+        raise ValidationError({key: f"{key} must be a finite number."})
     if min_val is not None and val < min_val:
         raise ValidationError({key: f"{key} must be >= {min_val}."})
     if max_val is not None and val > max_val:
@@ -81,7 +86,7 @@ def load_scored_sites(run: AnalysisRun | None = None) -> tuple[list[dict[str, An
     else:
         weights_used = get_active_weights()
 
-    scorer = SuitabilityScorer(weights_used)
+    scorer: SuitabilityScorer | None = None
     enriched: list[dict[str, Any]] = []
 
     for site in sites:
@@ -95,6 +100,8 @@ def load_scored_sites(run: AnalysisRun | None = None) -> tuple[list[dict[str, An
             infra_score = float(res.infrastructure_score)
             timestamp = res.analysis_timestamp.isoformat()
         else:
+            if scorer is None:
+                scorer = SuitabilityScorer(weights_used)
             bd = scorer.score_site(site.to_metric_dict())
             total_score = float(bd.total_suitability_score)
             solar_score = float(bd.solar_irradiance_score)
@@ -215,3 +222,11 @@ def filter_and_sort_sites(
 def strip_internal_keys(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Remove non-serializable ORM instances from response dictionaries."""
     return [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows]
+
+
+def get_filtered_sites_context(query_params: Mapping[str, Any]) -> tuple[AnalysisRun | None, list[dict[str, Any]], list[dict[str, Any]], dict[str, float]]:
+    """Shared pipeline: resolve run, load all scored sites, and apply filters/sorting."""
+    run = resolve_run(query_params.get("run_id"))
+    all_rows, weights_used = load_scored_sites(run)
+    filtered = filter_and_sort_sites(all_rows, query_params)
+    return run, all_rows, filtered, weights_used

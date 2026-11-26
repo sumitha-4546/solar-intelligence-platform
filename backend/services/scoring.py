@@ -34,7 +34,45 @@ PARAMETER_TO_CANONICAL["infra_weight"] = "infrastructure"
 
 WEIGHT_SUM_TOLERANCE = 1e-4
 TWO_DECIMALS = Decimal("0.01")
-THREE_DECIMALS = Decimal("0.001")
+FIVE_DECIMALS = Decimal("0.00001")
+
+SUITABILITY_CATEGORIES: tuple[dict[str, Any], ...] = (
+    {
+        "category": "Excellent",
+        "min_score": 80.0,
+        "color": "green",
+        "hex": "#10b981",
+        "recommendation": "Prioritize for immediate solar development and grid interconnection study.",
+    },
+    {
+        "category": "Good",
+        "min_score": 60.0,
+        "color": "blue",
+        "hex": "#3b82f6",
+        "recommendation": "Viable candidate under standard engineering and permitting conditions.",
+    },
+    {
+        "category": "Moderate",
+        "min_score": 40.0,
+        "color": "yellow",
+        "hex": "#eab308",
+        "recommendation": "Viable with targeted mitigation for limiting site constraints.",
+    },
+    {
+        "category": "Poor",
+        "min_score": 20.0,
+        "color": "orange",
+        "hex": "#f97316",
+        "recommendation": "High development friction; detailed feasibility and cost-benefit study needed.",
+    },
+    {
+        "category": "Very Poor",
+        "min_score": 0.0,
+        "color": "red",
+        "hex": "#ef4444",
+        "recommendation": "Not recommended for utility-scale solar deployment under current criteria.",
+    },
+)
 
 
 class ScoringValidationError(ValueError):
@@ -161,39 +199,20 @@ def calculate_infrastructure_score(road_distance_km: Any) -> float:
 def classify_suitability(score: float | Decimal) -> dict[str, str]:
     """Return suitability category label, color token, and recommendation."""
     val = float(score)
-    if val >= 80.0:
-        return {
-            "category": "Excellent",
-            "color": "green",
-            "hex": "#10b981",
-            "recommendation": "Prioritize for immediate solar development and grid interconnection study.",
-        }
-    if val >= 60.0:
-        return {
-            "category": "Good",
-            "color": "blue",
-            "hex": "#3b82f6",
-            "recommendation": "Viable candidate under standard engineering and permitting conditions.",
-        }
-    if val >= 40.0:
-        return {
-            "category": "Moderate",
-            "color": "yellow",
-            "hex": "#eab308",
-            "recommendation": "Viable with targeted mitigation for limiting site constraints.",
-        }
-    if val >= 20.0:
-        return {
-            "category": "Poor",
-            "color": "orange",
-            "hex": "#f97316",
-            "recommendation": "High development friction; detailed feasibility and cost-benefit study needed.",
-        }
+    for tier in SUITABILITY_CATEGORIES:
+        if val >= tier["min_score"]:
+            return {
+                "category": tier["category"],
+                "color": tier["color"],
+                "hex": tier["hex"],
+                "recommendation": tier["recommendation"],
+            }
+    last = SUITABILITY_CATEGORIES[-1]
     return {
-        "category": "Very Poor",
-        "color": "red",
-        "hex": "#ef4444",
-        "recommendation": "Not recommended for utility-scale solar deployment under current criteria.",
+        "category": last["category"],
+        "color": last["color"],
+        "hex": last["hex"],
+        "recommendation": last["recommendation"],
     }
 
 

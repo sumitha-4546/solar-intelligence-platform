@@ -11,8 +11,8 @@ from apps.analysis.models import AnalysisParameter, AnalysisResult, AnalysisRun
 from apps.sites.models import Site
 from services.scoring import (
     DEFAULT_WEIGHTS,
+    FIVE_DECIMALS,
     PARAMETER_TO_CANONICAL,
-    THREE_DECIMALS,
     WEIGHT_PARAMETER_MAP,
     SuitabilityScorer,
     normalize_and_validate_weights,
@@ -34,7 +34,7 @@ def ensure_default_parameters() -> dict[str, float]:
         AnalysisParameter.objects.get_or_create(
             parameter_name=param_name,
             defaults={
-                "weight_value": Decimal(str(DEFAULT_WEIGHTS[canonical])).quantize(THREE_DECIMALS),
+                "weight_value": Decimal(str(DEFAULT_WEIGHTS[canonical])).quantize(FIVE_DECIMALS),
                 "description": DEFAULT_PARAMETER_DESCRIPTIONS[param_name],
                 "is_active": True,
             },
@@ -62,12 +62,12 @@ def _rank_map_for_run(run: AnalysisRun | None) -> dict[int, tuple[int, float]]:
     """Return {site_id: (rank, total_score)} for a given AnalysisRun."""
     if run is None:
         return {}
-    results = list(
-        AnalysisResult.objects.filter(run=run).order_by("-total_suitability_score", "site_id")
-    )
+    rows = AnalysisResult.objects.filter(run=run).order_by(
+        "-total_suitability_score", "site_id"
+    ).values_list("site_id", "total_suitability_score")
     return {
-        res.site_id: (idx + 1, float(res.total_suitability_score))
-        for idx, res in enumerate(results)
+        site_id: (idx + 1, float(total_score))
+        for idx, (site_id, total_score) in enumerate(rows)
     }
 
 
@@ -101,7 +101,10 @@ def execute_analysis(
     baseline_ranks = _rank_map_for_run(baseline_run)
 
     latest_run = get_latest_run()
-    previous_ranks = _rank_map_for_run(latest_run)
+    if latest_run is not None and baseline_run is not None and latest_run.run_id == baseline_run.run_id:
+        previous_ranks = baseline_ranks
+    else:
+        previous_ranks = _rank_map_for_run(latest_run)
 
     scored_rows: list[dict[str, Any]] = []
     for site in sites:
@@ -137,7 +140,7 @@ def execute_analysis(
                 for canonical, param_name in WEIGHT_PARAMETER_MAP.items():
                     AnalysisParameter.objects.filter(parameter_name=param_name).update(
                         weight_value=Decimal(str(scorer.weights[canonical])).quantize(
-                            THREE_DECIMALS, rounding=ROUND_HALF_UP
+                            FIVE_DECIMALS, rounding=ROUND_HALF_UP
                         ),
                         is_active=True,
                     )

@@ -87,7 +87,13 @@ def _parse_decimal(val: Any, field_name: str, decimals: int, *, min_val: float |
     return Decimal(str(num)).quantize(quant, rounding=ROUND_HALF_UP)
 
 
-def _parse_int(val: Any, field_name: str, *, min_val: int | None = None) -> int:
+def _parse_int(
+    val: Any,
+    field_name: str,
+    *,
+    min_val: int | None = None,
+    max_val: int | None = None,
+) -> int:
     if pd.isna(val) or isinstance(val, bool):
         raise ValueError(f"Missing or invalid integer value for '{field_name}'.")
     try:
@@ -99,6 +105,8 @@ def _parse_int(val: Any, field_name: str, *, min_val: int | None = None) -> int:
     int_val = int(num)
     if min_val is not None and int_val < min_val:
         raise ValueError(f"'{field_name}' must be >= {min_val}, got {int_val}.")
+    if max_val is not None and int_val > max_val:
+        raise ValueError(f"'{field_name}' must be <= {max_val}, got {int_val}.")
     return int_val
 
 
@@ -148,7 +156,7 @@ def import_sites_from_csv(
 
     existing_ids = set(Site.objects.values_list("site_id", flat=True))
     existing_signatures = {
-        (name.strip().lower(), round(float(lat), 6), round(float(lon), 6))
+        (" ".join(name.strip().split()).lower(), round(float(lat), 6), round(float(lon), 6))
         for name, lat, lon in Site.objects.values_list("site_name", "latitude", "longitude")
     }
 
@@ -163,17 +171,17 @@ def import_sites_from_csv(
         try:
             site_id: int | None = None
             if has_site_id_col and not pd.isna(row["site_id"]):
-                site_id = _parse_int(row["site_id"], "site_id", min_val=1)
+                site_id = _parse_int(row["site_id"], "site_id", min_val=1, max_val=2_000_000_000)
 
             site_name = _clean_text(row["site_name"], "site_name", 255)
             latitude = _parse_decimal(row["latitude"], "latitude", 7, min_val=-90.0, max_val=90.0)
             longitude = _parse_decimal(row["longitude"], "longitude", 7, min_val=-180.0, max_val=180.0)
-            area_sqm = _parse_int(row["area_sqm"], "area_sqm", min_val=0)
-            solar_irr = _parse_decimal(row["solar_irradiance_kwh"], "solar_irradiance_kwh", 2, min_val=0.0)
-            grid_dist = _parse_decimal(row["grid_distance_km"], "grid_distance_km", 2, min_val=0.0)
+            area_sqm = _parse_int(row["area_sqm"], "area_sqm", min_val=0, max_val=2_000_000_000)
+            solar_irr = _parse_decimal(row["solar_irradiance_kwh"], "solar_irradiance_kwh", 2, min_val=0.0, max_val=99.99)
+            grid_dist = _parse_decimal(row["grid_distance_km"], "grid_distance_km", 2, min_val=0.0, max_val=999.99)
             slope = _parse_decimal(row["slope_degrees"], "slope_degrees", 2, min_val=0.0, max_val=90.0)
-            road_dist = _parse_decimal(row["road_distance_km"], "road_distance_km", 2, min_val=0.0)
-            elevation_m = _parse_int(row["elevation_m"], "elevation_m")
+            road_dist = _parse_decimal(row["road_distance_km"], "road_distance_km", 2, min_val=0.0, max_val=999.99)
+            elevation_m = _parse_int(row["elevation_m"], "elevation_m", min_val=-500, max_val=9000)
             land_type = _clean_text(row["land_type"], "land_type", 50)
             region = _clean_text(row["region"], "region", 100)
 

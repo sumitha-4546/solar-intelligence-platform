@@ -14,8 +14,8 @@ class AnalysisParameter(models.Model):
     param_id = models.AutoField(primary_key=True)
     parameter_name = models.CharField(max_length=100, unique=True)
     weight_value = models.DecimalField(
-        max_digits=4,
-        decimal_places=3,
+        max_digits=6,
+        decimal_places=5,
         help_text="Weight value between 0 and 1",
     )
     description = models.TextField(blank=True, default="")

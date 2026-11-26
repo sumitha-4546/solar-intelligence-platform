@@ -180,3 +180,59 @@ class TestSolarIntelligenceAPI:
 
         bad_fmt = api_client.get("/api/export", {"format": "xml"})
         assert bad_fmt.status_code == 400
+
+    def test_query_validation_rejects_nan_nonpositive_run_and_bad_top_limit(self, api_client, seeded_sites):
+        assert api_client.get("/api/sites", {"min_score": "NaN"}).status_code == 400
+        assert api_client.get("/api/sites", {"max_score": "inf"}).status_code == 400
+        assert api_client.get("/api/sites", {"run_id": 0}).status_code == 400
+        assert api_client.get("/api/sites/top-ranked", {"limit": 0}).status_code == 400
+        assert api_client.get("/api/sites/top-ranked", {"limit": 101}).status_code == 400
+
+    def test_five_decimal_weight_persistence_and_serializer_validation(self, api_client, seeded_sites):
+        from apps.analysis.service import get_active_weights
+
+        # 0.3333 + 0.3333 + 0.3334 = 1.0000 must persist without 3-decimal quantization fallback
+        resp = api_client.post(
+            "/api/analyze",
+            data={
+                "name": "Thirds Precision",
+                "preview": "false",
+                "weights": {"solar": 0.3333, "area": 0.3333, "grid": 0.3334, "slope": 0.0, "infrastructure": 0.0},
+            },
+            format="json",
+        )
+        assert resp.status_code == 201
+        active = get_active_weights()
+        assert active["solar"] == pytest.approx(0.3333, abs=1e-5)
+        assert active["grid"] == pytest.approx(0.3334, abs=1e-5)
+
+        # Oversized run name rejected with 400 instead of DB 500
+        bad_name = api_client.post(
+            "/api/analyze",
+            data={
+                "name": "x" * 200,
+                "weights": {"solar": 0.35, "area": 0.25, "grid": 0.2, "slope": 0.15, "infrastructure": 0.05},
+            },
+            format="json",
+        )
+        assert bad_name.status_code == 400
+
+    def test_csv_export_neutralizes_formula_injection(self, api_client, seeded_sites):
+        Site.objects.create(
+            site_id=99,
+            site_name="=CMD|'/C calc'!A0",
+            latitude=Decimal("11.0500000"),
+            longitude=Decimal("77.0500000"),
+            area_sqm=50000,
+            solar_irradiance_kwh=Decimal("5.80"),
+            grid_distance_km=Decimal("1.00"),
+            slope_degrees=Decimal("2.00"),
+            road_distance_km=Decimal("0.40"),
+            elevation_m=300,
+            land_type="Open Land",
+            region="Tamil Nadu",
+        )
+        csv_resp = api_client.get("/api/export", {"format": "csv", "search": "CMD"})
+        assert csv_resp.status_code == 200
+        body = csv_resp.content.decode("utf-8")
+        assert "'=CMD|'/C calc'!A0" in body

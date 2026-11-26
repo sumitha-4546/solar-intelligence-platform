@@ -25,7 +25,7 @@ from apps.analysis.service import (
     get_latest_run,
 )
 from apps.analytics.queries import (
-    filter_and_sort_sites,
+    get_filtered_sites_context,
     load_scored_sites,
     resolve_run,
     strip_internal_keys,
@@ -35,7 +35,29 @@ from apps.imports.services import CSVImportError, import_sites_from_csv
 from apps.sites.models import Site
 from apps.sites.spatial import find_nearby_sites, get_spatial_capabilities
 from services.explainability import estimate_capacity_mw, generate_site_explanation
-from services.scoring import DEFAULT_WEIGHTS, SuitabilityScorer, classify_suitability
+from services.scoring import DEFAULT_WEIGHTS, SUITABILITY_CATEGORIES, SuitabilityScorer
+
+MAX_CSV_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formula injection when exporting text cells to CSV."""
+    if isinstance(value, str) and value.startswith(CSV_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
+def _serialize_analysis_run(run: AnalysisRun) -> dict[str, Any]:
+    return {
+        "run_id": run.run_id,
+        "name": run.name,
+        "weights_snapshot": run.weights_snapshot,
+        "is_default": run.is_default,
+        "sites_analyzed": run.sites_analyzed,
+        "average_score": float(run.average_score),
+        "created_at": run.created_at.isoformat(),
+    }
 
 
 def _parse_pagination(query_params) -> tuple[int, int]:
@@ -112,9 +134,7 @@ class SiteListView(APIView):
         ],
     )
     def get(self, request):
-        run = resolve_run(request.query_params.get("run_id"))
-        rows, weights_used = load_scored_sites(run)
-        filtered = filter_and_sort_sites(rows, request.query_params)
+        run, _, filtered, weights_used = get_filtered_sites_context(request.query_params)
         limit, offset = _parse_pagination(request.query_params)
 
         total_count = len(filtered)
@@ -139,9 +159,8 @@ class SiteMapView(APIView):
 
     @extend_schema(summary="Get all filtered site markers and GeoJSON FeatureCollection for map")
     def get(self, request):
-        run = resolve_run(request.query_params.get("run_id"))
-        rows, weights_used = load_scored_sites(run)
-        filtered = strip_internal_keys(filter_and_sort_sites(rows, request.query_params))
+        run, _, filtered_raw, weights_used = get_filtered_sites_context(request.query_params)
+        filtered = strip_internal_keys(filtered_raw)
 
         features = [
             {
@@ -202,9 +221,11 @@ class SiteTopRankedView(APIView):
         run = resolve_run(request.query_params.get("run_id"))
         raw_limit = request.query_params.get("limit", 10)
         try:
-            limit = max(1, min(100, int(raw_limit)))
-        except ValueError as exc:
+            limit = int(raw_limit)
+        except (TypeError, ValueError) as exc:
             raise ValidationError({"limit": "limit must be an integer."}) from exc
+        if limit < 1 or limit > 100:
+            raise ValidationError({"limit": "limit must be between 1 and 100."})
 
         rows, weights_used = load_scored_sites(run)
         top_rows = strip_internal_keys(rows[:limit])
@@ -325,20 +346,17 @@ class AnalyzeView(APIView):
         request=AnalyzeRequestSerializer,
     )
     def post(self, request):
-        if "weights" not in request.data:
-            raise ValidationError({"weights": "Request body must include a 'weights' object."})
+        serializer = AnalyzeRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
 
-        weights = request.data.get("weights")
-        preview = bool(request.data.get("preview", False))
-        name = request.data.get("name")
-        update_active = bool(request.data.get("update_active_weights", True))
-
+        preview = validated["preview"]
         result = execute_analysis(
-            weights=weights,
-            name=name,
+            weights=validated["weights"],
+            name=validated.get("name"),
             preview=preview,
             is_default=False,
-            update_active_weights=update_active and not preview,
+            update_active_weights=validated["update_active_weights"] and not preview,
         )
         return Response(result, status=status.HTTP_200_OK if preview else status.HTTP_201_CREATED)
 
@@ -348,22 +366,11 @@ class AnalysisHistoryListView(APIView):
 
     @extend_schema(summary="List historical scoring analysis runs")
     def get(self, request):
-        runs = AnalysisRun.objects.all().order_by("-created_at", "-run_id")[:50]
+        runs = list(AnalysisRun.objects.all().order_by("-created_at", "-run_id")[:50])
         return Response(
             {
                 "count": len(runs),
-                "results": [
-                    {
-                        "run_id": r.run_id,
-                        "name": r.name,
-                        "weights_snapshot": r.weights_snapshot,
-                        "is_default": r.is_default,
-                        "sites_analyzed": r.sites_analyzed,
-                        "average_score": float(r.average_score),
-                        "created_at": r.created_at.isoformat(),
-                    }
-                    for r in runs
-                ],
+                "results": [_serialize_analysis_run(r) for r in runs],
             }
         )
 
@@ -423,9 +430,7 @@ class StatisticsView(APIView):
 
     @extend_schema(summary="Get comprehensive geospatial and scoring statistics")
     def get(self, request):
-        run = resolve_run(request.query_params.get("run_id"))
-        all_rows, weights_used = load_scored_sites(run)
-        filtered = filter_and_sort_sites(all_rows, request.query_params)
+        run, all_rows, filtered, weights_used = get_filtered_sites_context(request.query_params)
         clean_rows = strip_internal_keys(filtered)
 
         total_sites = len(clean_rows)
@@ -470,14 +475,8 @@ class StatisticsView(APIView):
         scores = [r["total_suitability_score"] for r in by_score_desc]
         avg_score = round(sum(scores) / total_sites, 2)
 
-        category_order = ["Excellent", "Good", "Moderate", "Poor", "Very Poor"]
-        category_colors = {
-            "Excellent": "#10b981",
-            "Good": "#3b82f6",
-            "Moderate": "#eab308",
-            "Poor": "#f97316",
-            "Very Poor": "#ef4444",
-        }
+        category_order = [tier["category"] for tier in SUITABILITY_CATEGORIES]
+        category_colors = {tier["category"]: tier["hex"] for tier in SUITABILITY_CATEGORIES}
         category_counts: dict[str, int] = {c: 0 for c in category_order}
         for r in by_score_desc:
             category_counts[r["category"]] += 1
@@ -486,13 +485,12 @@ class StatisticsView(APIView):
         recommended_area = sum(r["area_sqm"] for r in recommended_rows)
         total_area = sum(r["area_sqm"] for r in by_score_desc)
 
-        # Score distribution bands (5 bands matching classification + 10-pt histogram)
         bands = [
-            ("80-100 (Excellent)", 80.0, 100.01, "#10b981"),
-            ("60-79 (Good)", 60.0, 80.0, "#3b82f6"),
-            ("40-59 (Moderate)", 40.0, 60.0, "#eab308"),
-            ("20-39 (Poor)", 20.0, 40.0, "#f97316"),
-            ("0-19 (Very Poor)", 0.0, 20.0, "#ef4444"),
+            ("80-100 (Excellent)", 80.0, 100.01, category_colors["Excellent"]),
+            ("60-79 (Good)", 60.0, 80.0, category_colors["Good"]),
+            ("40-59 (Moderate)", 40.0, 60.0, category_colors["Moderate"]),
+            ("20-39 (Poor)", 20.0, 40.0, category_colors["Poor"]),
+            ("0-19 (Very Poor)", 0.0, 20.0, category_colors["Very Poor"]),
         ]
         score_distribution = [
             {
@@ -576,18 +574,7 @@ class StatisticsView(APIView):
         ]
 
         recent_runs = AnalysisRun.objects.all().order_by("-created_at", "-run_id")[:8]
-        recent_activity = [
-            {
-                "run_id": r.run_id,
-                "name": r.name,
-                "is_default": r.is_default,
-                "sites_analyzed": r.sites_analyzed,
-                "average_score": float(r.average_score),
-                "weights_snapshot": r.weights_snapshot,
-                "created_at": r.created_at.isoformat(),
-            }
-            for r in recent_runs
-        ]
+        recent_activity = [_serialize_analysis_run(r) for r in recent_runs]
 
         # All distinct filter options across the full dataset
         all_regions = sorted({r["region"] for r in all_rows})
@@ -657,9 +644,8 @@ class ExportView(APIView):
         if export_format not in {"csv", "json"}:
             raise ValidationError({"format": "format must be either 'csv' or 'json'."})
 
-        run = resolve_run(request.query_params.get("run_id"))
-        rows, weights_used = load_scored_sites(run)
-        filtered = strip_internal_keys(filter_and_sort_sites(rows, request.query_params))
+        run, _, filtered_raw, weights_used = get_filtered_sites_context(request.query_params)
+        filtered = strip_internal_keys(filtered_raw)
 
         if export_format == "json":
             payload = {
@@ -703,7 +689,7 @@ class ExportView(APIView):
         writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         for row in filtered:
-            writer.writerow(row)
+            writer.writerow({key: _sanitize_csv_cell(row.get(key)) for key in fieldnames})
 
         response = HttpResponse(output.getvalue(), content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = 'attachment; filename="solar_sites_export.csv"'
@@ -726,6 +712,8 @@ class DataImportView(APIView):
         uploaded_file = request.FILES["file"]
         if not uploaded_file.name.lower().endswith(".csv"):
             raise ValidationError({"file": "Only .csv files are supported."})
+        if uploaded_file.size > MAX_CSV_UPLOAD_BYTES:
+            raise ValidationError({"file": f"CSV file exceeds maximum allowed size of {MAX_CSV_UPLOAD_BYTES // (1024 * 1024)} MB."})
 
         raw_recalc = str(request.data.get("recalculate", "true")).strip().lower()
         recalculate = raw_recalc not in {"0", "false", "no"}

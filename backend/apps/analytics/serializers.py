@@ -14,8 +14,8 @@ class WeightsInputSerializer(serializers.Serializer):
 
 
 class AnalyzeRequestSerializer(serializers.Serializer):
-    weights = WeightsInputSerializer(required=False)
-    name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    weights = serializers.JSONField(required=True)
+    name = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     preview = serializers.BooleanField(required=False, default=False)
     update_active_weights = serializers.BooleanField(required=False, default=True)
 

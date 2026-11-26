@@ -48,3 +48,16 @@ class TestCSVImportService:
         bad_csv = "site_name,latitude\nOnlyName,11.0\n"
         with pytest.raises(CSVImportError, match="Missing required CSV column"):
             import_sites_from_csv(io.StringIO(bad_csv))
+
+    def test_extreme_numeric_overflow_values_rejected_cleanly(self):
+        csv_content = (
+            "site_id,site_name,latitude,longitude,area_sqm,solar_irradiance_kwh,"
+            "grid_distance_km,slope_degrees,road_distance_km,elevation_m,land_type,region\n"
+            "301,Overflow Area,11.1,77.1,999999999999,5.5,1.0,2.0,0.5,350,Open Land,Tamil Nadu\n"
+            "302,Overflow Irrad,11.2,77.2,50000,150.0,1.0,2.0,0.5,350,Open Land,Tamil Nadu\n"
+            "303,Invalid Elev,11.3,77.3,50000,5.5,1.0,2.0,0.5,25000,Open Land,Tamil Nadu\n"
+        )
+        report = import_sites_from_csv(io.StringIO(csv_content))
+        assert report.imported_count == 0
+        assert report.rejected_count == 3
+        assert len(report.errors) == 3
