@@ -239,7 +239,18 @@ npm test
 > Add captured UI screenshots from your local deployment (`Executive Overview`, `Geospatial Site Explorer`, `Site Analysis Details`, `Site Comparison`, and `Scoring Configuration`) in `docs/screenshots/` and link them here prior to submission.
 
 ---
-
+![alt text](image.png)
+![alt text](image-2.png)
+![alt text](image-3.png)
+![alt text](image-4.png)
+![alt text](image-5.png)
+![alt text](image-6.png)
+![alt text](image-7.png)
+![alt text](image-8.png)
+![alt text](image-9.png)
+![alt text](image-10.png)
+![alt text](image-11.png)
+![alt text](image-12.png)
 ## Assumptions & Known Limitations
 
 - **Point Coordinates Only**: `solar_sites_data.csv` provides single centroid coordinates (`latitude`, `longitude`) and scalar `area_sqm` values without parcel boundary polygons; accordingly, the Leaflet map renders point markers rather than synthetic parcel polygons.

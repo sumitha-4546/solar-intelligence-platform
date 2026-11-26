@@ -1,5 +1,6 @@
 import axios from "axios";
 import type {
+  AiAdvisorResponse,
   AnalysisRunSummary,
   AnalyzeResponse,
   ImportReportResponse,
@@ -148,6 +149,25 @@ export const solarApi = {
     const { data } = await apiClient.post<ImportReportResponse>("/data/import", formData, {
       headers: { "Content-Type": "multipart/form-data" },
     });
+    return data;
+  },
+
+  async getAiAdvisor(siteId: number, runId?: number | null) {
+    const { data } = await apiClient.get<AiAdvisorResponse>(`/sites/${siteId}/ai-advisor`, {
+      params: cleanParams({ run_id: runId }),
+    });
+    return data;
+  },
+
+  async generateAiAdvisor(siteId: number, options: { runId?: number | null; refresh?: boolean } = {}) {
+    const { data } = await apiClient.post<AiAdvisorResponse>(
+      `/sites/${siteId}/ai-advisor`,
+      {
+        run_id: options.runId ?? undefined,
+        refresh: Boolean(options.refresh),
+      },
+      { timeout: 45000 }
+    );
     return data;
   },
 };

@@ -265,3 +265,28 @@ export interface ImportReportResponse {
   duplicates: Array<{ row: number; site_id: number | null; site_name: string; reason: string }>;
   analysis_run_id: number | null;
 }
+
+export interface AiAdvisorPayload {
+  natural_language_explanation: string;
+  strengths: string[];
+  weaknesses_and_limitations: string[];
+  improvement_recommendations: string[];
+  infrastructure_recommendations: string[];
+  investment_readiness: {
+    status: "High Readiness" | "Conditional Readiness" | "Needs Mitigation" | "Not Recommended";
+    summary: string;
+    key_next_steps: string[];
+  };
+}
+
+export interface AiAdvisorResponse {
+  site_id: number;
+  run_id: number | null;
+  model?: string;
+  cached: boolean;
+  scores_locked: boolean;
+  deterministic_score: number;
+  deterministic_category: SuitabilityCategory;
+  generated_at?: string;
+  advice: AiAdvisorPayload | null;
+}

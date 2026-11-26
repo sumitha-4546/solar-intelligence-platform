@@ -12,18 +12,31 @@ import { solarApi } from "@/services/api";
 import { Sun } from "lucide-vue-next";
 
 vi.mock("leaflet", () => {
-  const layerMock = { addTo: vi.fn().mockReturnThis(), remove: vi.fn(), addLayer: vi.fn(), bindPopup: vi.fn().mockReturnThis(), on: vi.fn().mockReturnThis(), openPopup: vi.fn().mockReturnThis() };
-  const mapMock = { removeLayer: vi.fn(), fitBounds: vi.fn(), hasLayer: vi.fn(() => false), setView: vi.fn(), remove: vi.fn() };
+  const layerMock: Record<string, any> = {
+    addTo: () => layerMock,
+    remove: () => layerMock,
+    addLayer: () => layerMock,
+    bindPopup: () => layerMock,
+    on: () => layerMock,
+    openPopup: () => layerMock,
+  };
+  const mapMock: Record<string, any> = {
+    removeLayer: () => mapMock,
+    fitBounds: () => mapMock,
+    hasLayer: () => false,
+    setView: () => mapMock,
+    remove: () => undefined,
+  };
   return {
     default: {
-      map: vi.fn(() => mapMock),
-      tileLayer: vi.fn(() => layerMock),
-      layerGroup: vi.fn(() => layerMock),
-      markerClusterGroup: vi.fn(() => layerMock),
-      marker: vi.fn(() => layerMock),
-      circleMarker: vi.fn(() => layerMock),
-      divIcon: vi.fn(() => ({})),
-      latLngBounds: vi.fn(() => ({})),
+      map: () => mapMock,
+      tileLayer: () => layerMock,
+      layerGroup: () => layerMock,
+      markerClusterGroup: () => layerMock,
+      marker: () => layerMock,
+      circleMarker: () => layerMock,
+      divIcon: () => ({}),
+      latLngBounds: () => ({}),
     },
   };
 });
@@ -298,6 +311,36 @@ describe("Solar Intelligence UI Components & Views", () => {
       nearby_sites: [],
       history: [],
     });
+    vi.spyOn(solarApi, "getAiAdvisor").mockResolvedValue({
+      site_id: 9,
+      run_id: 1,
+      cached: false,
+      scores_locked: true,
+      deterministic_score: 100,
+      deterministic_category: "Excellent",
+      advice: null,
+    });
+    const genAdvisorSpy = vi.spyOn(solarApi, "generateAiAdvisor").mockResolvedValue({
+      site_id: 9,
+      run_id: 1,
+      model: "gemini-2.5-flash",
+      cached: false,
+      scores_locked: true,
+      deterministic_score: 100,
+      deterministic_category: "Excellent",
+      advice: {
+        natural_language_explanation: "Gemini summary confirming 100.00 deterministic score.",
+        strengths: ["Strong 6.2 kWh/m²/day irradiance."],
+        weaknesses_and_limitations: ["None identified in survey metrics."],
+        improvement_recommendations: ["Proceed to PVsyst modeling."],
+        infrastructure_recommendations: ["Tie directly to 0.5 km grid."],
+        investment_readiness: {
+          status: "High Readiness",
+          summary: "Ready for permitting.",
+          key_next_steps: ["Confirm bay availability.", "Geotechnical study."],
+        },
+      },
+    });
 
     const router = makeTestRouter();
     await router.push("/sites/9");
@@ -309,5 +352,14 @@ describe("Solar Intelligence UI Components & Views", () => {
     expect(wrapper.text()).toContain("Sulur Airbase Adjacent");
     expect(wrapper.text()).toContain("Strong solar potential");
     expect(wrapper.text()).toContain("9.5 MW");
+    expect(wrapper.text()).toContain("AI Solar Site Advisor");
+
+    const aiBtn = wrapper.findAll("button").find((b) => b.text().includes("Generate AI Advisor Brief"));
+    await aiBtn?.trigger("click");
+    await flushPromises();
+
+    expect(genAdvisorSpy).toHaveBeenCalledWith(9, { runId: 1, refresh: false });
+    expect(wrapper.text()).toContain("High Readiness");
+    expect(wrapper.text()).toContain("Gemini summary confirming 100.00 deterministic score.");
   });
 });

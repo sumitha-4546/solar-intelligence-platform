@@ -123,3 +123,41 @@ class AnalysisResult(models.Model):
 
     def __str__(self) -> str:
         return f"Site #{self.site_id} -> {self.total_suitability_score}"
+
+
+class AiSiteAdvice(models.Model):
+    """Caches Gemini AI Solar Site Advisor briefings tied to a Site and AnalysisRun."""
+
+    advice_id = models.AutoField(primary_key=True)
+    site = models.ForeignKey(
+        Site,
+        on_delete=models.CASCADE,
+        db_column="site_id",
+        related_name="ai_advices",
+    )
+    run = models.ForeignKey(
+        AnalysisRun,
+        on_delete=models.CASCADE,
+        db_column="run_id",
+        related_name="ai_advices",
+        null=True,
+        blank=True,
+    )
+    model_name = models.CharField(max_length=100)
+    weights_snapshot = models.JSONField()
+    advice_payload = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ai_site_advice"
+        ordering = ["-updated_at", "-advice_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["site", "run"],
+                name="uq_ai_advice_site_run",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"AI Advice Site #{self.site_id} (Run #{self.run_id})"

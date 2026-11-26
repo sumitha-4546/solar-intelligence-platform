@@ -23,3 +23,8 @@ class AnalyzeRequestSerializer(serializers.Serializer):
 class SiteImportSerializer(serializers.Serializer):
     file = serializers.FileField()
     recalculate = serializers.BooleanField(required=False, default=True)
+
+
+class AiAdvisorRequestSerializer(serializers.Serializer):
+    run_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    refresh = serializers.BooleanField(required=False, default=False)

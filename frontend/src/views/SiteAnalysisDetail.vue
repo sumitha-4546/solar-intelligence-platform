@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import L from "leaflet";
 import {
@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-vue-next";
 import ScoreBadge from "@/components/ScoreBadge.vue";
+import AiSiteAdvisorPanel from "@/components/AiSiteAdvisorPanel.vue";
 import BarChart from "@/components/charts/BarChart.vue";
 import ChartCard from "@/components/charts/ChartCard.vue";
 import RadarChart from "@/components/charts/RadarChart.vue";
@@ -86,10 +87,11 @@ async function loadSiteDetail() {
   error.value = null;
   try {
     detail.value = await solarApi.getSiteDetail(siteId.value, store.activeRunId);
-    setTimeout(renderMiniMap, 40);
+    loading.value = false;
+    await nextTick();
+    renderMiniMap();
   } catch (err: any) {
     error.value = err?.response?.data?.message || "Failed to load site analysis details.";
-  } finally {
     loading.value = false;
   }
 }
@@ -530,6 +532,9 @@ function addToCompare() {
           </ul>
         </div>
       </div>
+
+      <!-- AI Solar Site Advisor (Google Gemini) -->
+      <AiSiteAdvisorPanel :site-id="detail.site.site_id" :run-id="detail.analysis.run_id" />
 
       <!-- Historical Analysis Table -->
       <div

@@ -17,7 +17,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.analysis.models import AnalysisParameter, AnalysisResult, AnalysisRun
+from apps.analysis.models import AiSiteAdvice, AnalysisParameter, AnalysisResult, AnalysisRun
 from apps.analysis.service import (
     ensure_default_parameters,
     execute_analysis,
@@ -30,10 +30,19 @@ from apps.analytics.queries import (
     resolve_run,
     strip_internal_keys,
 )
-from apps.analytics.serializers import AnalyzeRequestSerializer, SiteImportSerializer
+from apps.analytics.serializers import (
+    AiAdvisorRequestSerializer,
+    AnalyzeRequestSerializer,
+    SiteImportSerializer,
+)
 from apps.imports.services import CSVImportError, import_sites_from_csv
 from apps.sites.models import Site
 from apps.sites.spatial import find_nearby_sites, get_spatial_capabilities
+from services.ai_advisor import (
+    AiAdvisorConfigurationError,
+    AiAdvisorUpstreamError,
+    generate_gemini_site_advice,
+)
 from services.explainability import estimate_capacity_mw, generate_site_explanation
 from services.scoring import DEFAULT_WEIGHTS, SUITABILITY_CATEGORIES, SuitabilityScorer
 
@@ -729,4 +738,142 @@ class DataImportView(APIView):
                 **report.to_dict(),
             },
             status=status.HTTP_201_CREATED if report.imported_count > 0 else status.HTTP_200_OK,
+        )
+
+
+def _format_advice_response(advice: AiSiteAdvice, *, cached: bool, total_suitability_score: float, category: str) -> dict[str, Any]:
+    return {
+        "site_id": advice.site_id,
+        "run_id": advice.run_id,
+        "model": advice.model_name,
+        "cached": cached,
+        "scores_locked": True,
+        "deterministic_score": total_suitability_score,
+        "deterministic_category": category,
+        "generated_at": advice.updated_at.isoformat(),
+        "advice": advice.advice_payload,
+    }
+
+
+class SiteAiAdvisorView(APIView):
+    """Retrieve cached or generate Google Gemini AI Solar Site Advisor briefings."""
+
+    @extend_schema(summary="Get cached AI Solar Site Advisor briefing for a site and run")
+    def get(self, request, site_id: int):
+        site = Site.objects.filter(site_id=site_id).first()
+        if site is None:
+            raise NotFound(f"Site #{site_id} was not found.")
+
+        run = resolve_run(request.query_params.get("run_id"))
+        weights_used = run.weights_snapshot if run else get_active_weights()
+        breakdown = SuitabilityScorer(weights_used).score_site(site.to_metric_dict())
+
+        advice = AiSiteAdvice.objects.filter(site=site, run=run).first()
+        if advice is None:
+            return Response(
+                {
+                    "site_id": site.site_id,
+                    "run_id": run.run_id if run else None,
+                    "cached": False,
+                    "scores_locked": True,
+                    "deterministic_score": float(breakdown.total_suitability_score),
+                    "deterministic_category": breakdown.category,
+                    "advice": None,
+                }
+            )
+
+        return Response(
+            _format_advice_response(
+                advice,
+                cached=True,
+                total_suitability_score=float(breakdown.total_suitability_score),
+                category=breakdown.category,
+            )
+        )
+
+    @extend_schema(
+        summary="Generate (or refresh) AI Solar Site Advisor briefing using Google Gemini",
+        request=AiAdvisorRequestSerializer,
+    )
+    def post(self, request, site_id: int):
+        site = Site.objects.filter(site_id=site_id).first()
+        if site is None:
+            raise NotFound(f"Site #{site_id} was not found.")
+
+        serializer = AiAdvisorRequestSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        run_id_param = serializer.validated_data.get("run_id") or request.query_params.get("run_id")
+        refresh = serializer.validated_data.get("refresh", False)
+
+        run = resolve_run(run_id_param)
+        rows, weights_used = load_scored_sites(run)
+        row_map = {r["site_id"]: r for r in rows}
+        site_row = row_map.get(site_id)
+
+        breakdown = SuitabilityScorer(weights_used).score_site(site.to_metric_dict())
+
+        if not refresh:
+            existing = AiSiteAdvice.objects.filter(site=site, run=run).first()
+            if existing is not None:
+                return Response(
+                    _format_advice_response(
+                        existing,
+                        cached=True,
+                        total_suitability_score=float(breakdown.total_suitability_score),
+                        category=breakdown.category,
+                    )
+                )
+
+        explainability = generate_site_explanation(site.to_metric_dict(), breakdown)
+        site_payload = {
+            "site_id": site.site_id,
+            "site_name": site.site_name,
+            "region": site.region,
+            "land_type": site.land_type,
+            "latitude": float(site.latitude),
+            "longitude": float(site.longitude),
+            "area_sqm": int(site.area_sqm),
+            "solar_irradiance_kwh": float(site.solar_irradiance_kwh),
+            "grid_distance_km": float(site.grid_distance_km),
+            "slope_degrees": float(site.slope_degrees),
+            "road_distance_km": float(site.road_distance_km),
+            "elevation_m": int(site.elevation_m),
+        }
+
+        try:
+            advice_payload, model_name = generate_gemini_site_advice(
+                site_payload,
+                breakdown,
+                explainability,
+                rank=site_row["rank"] if site_row else None,
+                total_sites=len(rows),
+            )
+        except AiAdvisorConfigurationError as exc:
+            return Response(
+                {"error": "ai_not_configured", "message": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except AiAdvisorUpstreamError as exc:
+            return Response(
+                {"error": "ai_upstream_error", "message": str(exc)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        advice_obj, _ = AiSiteAdvice.objects.update_or_create(
+            site=site,
+            run=run,
+            defaults={
+                "model_name": model_name,
+                "weights_snapshot": weights_used,
+                "advice_payload": advice_payload,
+            },
+        )
+        return Response(
+            _format_advice_response(
+                advice_obj,
+                cached=False,
+                total_suitability_score=float(breakdown.total_suitability_score),
+                category=breakdown.category,
+            ),
+            status=status.HTTP_201_CREATED,
         )
