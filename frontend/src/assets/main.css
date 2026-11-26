@@ -6,6 +6,15 @@
   html,
   body {
     font-family: "Inter", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   }
 
   .tabular-nums {
@@ -13,21 +22,61 @@
   }
 }
 
-/* Custom Leaflet overrides for enterprise GIS look */
+/* Subtle enterprise scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Custom Leaflet enterprise styling */
 .leaflet-container {
   font-family: "Inter", system-ui, sans-serif;
-  background-color: #e2e8f0;
+  background-color: #cbd5e1;
+}
+
+.dark .leaflet-container {
+  background-color: #0f172a;
 }
 
 .leaflet-popup-content-wrapper {
-  border-radius: 10px;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.2);
-  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.28);
+  border: 1px solid rgba(226, 232, 240, 0.9);
   padding: 0;
+  overflow: hidden;
 }
 
 .leaflet-popup-content {
-  margin: 12px 14px;
+  margin: 14px 16px;
+}
+
+.leaflet-popup-tip {
+  box-shadow: 0 6px 12px rgba(15, 23, 42, 0.15);
+}
+
+.leaflet-control-zoom {
+  border: 1px solid rgba(226, 232, 240, 0.9) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12) !important;
+}
+
+.leaflet-control-zoom a {
+  color: #1e293b !important;
+  font-weight: 600 !important;
 }
 
 .solar-cluster-icon {
