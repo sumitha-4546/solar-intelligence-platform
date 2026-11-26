@@ -127,8 +127,13 @@ def generate_gemini_site_advice(
             "GEMINI_API_KEY is not configured on the backend server."
         )
 
-    model_name = getattr(settings, "GEMINI_MODEL", "gemini-3.8-flash") or "gemini-3.8-flash"
-    fallback_models = ("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash")
+    model_name = getattr(settings, "GEMINI_MODEL", "gemini-3.5-flash-lite") or "gemini-3.5-flash-lite"
+    fallback_models = (
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash",
+    )
     candidate_models = [model_name, *(m for m in fallback_models if m != model_name)]
 
     grounding = _build_grounding_payload(
@@ -143,7 +148,7 @@ def generate_gemini_site_advice(
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=15000))
     response = None
     used_model = model_name
     last_exc: Exception | None = None

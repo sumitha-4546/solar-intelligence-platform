@@ -16,7 +16,7 @@ Renewable energy developers evaluating dozens or hundreds of candidate land parc
 - **Interactive Geospatial Explorer (Leaflet.js)**: Plots all 50 actual CSV site coordinates (point markers with zero fabricated polygons), score-based color coding (80–100 Green, 60–79 Blue, 40–59 Yellow, 20–39 Orange, 0–19 Red), marker clustering toggle, Standard/Satellite basemap switching, region/land-type/score filtering, Fit-All bounds, and click-through to detailed site profiles.
 - **Exact Suitability Scoring Engine (`backend/services/scoring.py`)**: Pure-Python scoring engine implementing all 5 normalized formulas, `Decimal` persistence rounding, strict weight validation (`sum == 1.0`, `[0, 1]`), and run-level weight snapshots.
 - **Dynamic Scoring Configuration**: Interactive weight sliders, scenario presets, live unsaved **Preview Impact** with rank-change deltas vs baseline, persistent **Apply & Save Run**, and full historical run replay.
-- **Explainable Site Analysis**: Deterministic rule-based engineering explanations referencing exact raw values and thresholds, component weighted contributions, estimated PV capacity (`~1 MW / 10,000 m²`), nearby sites within 30 km, strengths, limitations, and actionable opportunities.
+- **Explainable Site Analysis & AI Solar Site Advisor**: Deterministic rule-based engineering explanations referencing exact raw values and thresholds, component weighted contributions, estimated PV capacity (`~1 MW / 10,000 m²`), nearby sites within 30 km, plus an optional **Google Gemini AI Solar Site Advisor** (`POST /api/sites/{id}/ai-advisor`) that translates locked deterministic scores into natural-language executive explanations, engineering & infrastructure recommendations, and investment-readiness briefings without modifying any scores.
 - **Multi-Site Comparison**: Compare 2–4 candidate sites side-by-side via Radar charts, grouped bar charts, full telemetry matrix, and strengths/weaknesses cards.
 - **Analytics & Filtered Exports**: Top 10 / Bottom 10 rankings, regional and land-type aggregations, and downloadable **CSV** and **JSON** exports respecting active filters and selected analysis runs.
 - **Validated CSV Data Management**: Idempotent `import_sites` Django management command and UI CSV uploader with Pandas validation, coordinate bounds checking, and duplicate detection.
@@ -204,6 +204,8 @@ docker compose exec backend python manage.py import_sites /seed/solar_sites_data
 | `DB_HOST` | PostgreSQL host | `localhost` |
 | `DB_PORT` | PostgreSQL port | `5432` |
 | `USE_POSTGIS` | Enable `django.contrib.gis` PostGIS engine | `false` |
+| `GEMINI_API_KEY` | Google Gemini API key for AI Solar Site Advisor | `your-gemini-api-key-here` |
+| `GEMINI_MODEL` | Gemini model ID (`gemini-3.5-flash-lite` default with flash fallback) | `gemini-3.5-flash-lite` |
 
 ### Frontend (`frontend/.env`)
 

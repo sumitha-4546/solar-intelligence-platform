@@ -22,6 +22,9 @@ Returns top-ranked sites (`limit`, default `10`, `run_id`).
 ### 5. `GET /api/sites/{id}`
 Returns full telemetry, 5-component scoring breakdown, rule-based explainable analysis (`strengths`, `limitations`, `improvement_opportunities`), estimated MW capacity, nearby sites within 30 km, and site analysis history.
 
+### 5b. `GET / POST /api/sites/{id}/ai-advisor`
+Retrieves a cached briefing (`GET`) or generates a structured **AI Solar Site Advisor** briefing via Google Gemini (`POST` with optional `run_id`, `refresh`). Grounded strictly in the locked deterministic scores (`scores_locked: true`).
+
 ### 6. `POST /api/analyze`
 Validates custom weights (`solar`, `area`, `grid`, `slope`, `infrastructure` summing to `1.0`) and returns recalculated rankings with rank deltas vs baseline.
 - **Body**:
