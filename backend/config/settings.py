@@ -8,6 +8,7 @@ using MySQL ST_Distance_Sphere and Haversine fallback.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -49,6 +50,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.imports.middleware.AutoSeedDataMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -112,6 +114,13 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024  # 6 MB cap
 # Google Gemini AI Solar Site Advisor
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+
+# Automatic seed data initialization (disabled during pytest / manage.py test)
+_IS_TESTING = "pytest" in sys.modules or (len(sys.argv) > 1 and sys.argv[1] == "test")
+AUTO_SEED_DATA = (
+    not _IS_TESTING
+    and os.getenv("AUTO_SEED_DATA", "True").strip().lower() in {"1", "true", "yes"}
+)
 
 CORS_ALLOWED_ORIGINS = [
     o.strip()

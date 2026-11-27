@@ -200,13 +200,14 @@ cp .env.example .env
 # Configure MySQL credentials (DB_NAME, DB_USER, DB_PASSWORD, DB_PORT=3306) and GEMINI_API_KEY in .env
 ```
 
-Apply migrations and import the 50-site assessment dataset:
+Apply migrations (which automatically runs the idempotent data initializer to seed all 50 sites, default weights, and baseline analysis run):
 
 ```bash
 python manage.py migrate
-python manage.py import_sites ../database/seed/solar_sites_data.csv
 python manage.py runserver 0.0.0.0:8000
 ```
+
+> **Note**: `AutoSeedDataMiddleware` and the `post_migrate` initializer automatically load [`backend/seed_data/solar_sites_data.csv`](backend/seed_data/solar_sites_data.csv) whenever a new empty database is migrated or first accessed (`AUTO_SEED_DATA=True`). You can still run `python manage.py import_sites ../database/seed/solar_sites_data.csv` manually anytime.
 
 ### 3. Frontend Setup
 
@@ -244,6 +245,7 @@ docker compose exec backend python manage.py import_sites /seed/solar_sites_data
 | `DB_PASSWORD` | MySQL password | `your-mysql-password` |
 | `DB_HOST` | MySQL host | `localhost` |
 | `DB_PORT` | MySQL port | `3306` |
+| `AUTO_SEED_DATA` | Auto-load 50 CSV sites on empty DB after `migrate` / startup | `True` |
 | `GEMINI_API_KEY` | Google Gemini API key for AI Solar Site Advisor | `your-gemini-api-key-here` |
 | `GEMINI_MODEL` | Default Gemini model (with automatic flash fallback) | `gemini-3.5-flash-lite` |
 
