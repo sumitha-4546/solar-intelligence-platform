@@ -173,7 +173,7 @@ const weightSegments = computed(() => [
             Spatial Engine
           </span>
           <span class="font-mono text-emerald-400 font-medium">
-            {{ store.spatialMode === "postgis_geography" ? "PostGIS" : "PG + Haversine" }}
+            {{ store.spatialMode === "mysql_spatial_st_distance_sphere" ? "MySQL Spatial" : "Haversine" }}
           </span>
         </div>
       </div>

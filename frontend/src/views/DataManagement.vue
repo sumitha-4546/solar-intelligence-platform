@@ -206,7 +206,7 @@ watch(() => [query.search, store.activeRunId], () => {
         </div>
       </div>
 
-      <!-- PostgreSQL Status Card -->
+      <!-- MySQL Status Card -->
       <div
         class="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between"
       >
@@ -214,7 +214,7 @@ watch(() => [query.search, store.activeRunId], () => {
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2 text-slate-900 dark:text-white font-display font-bold text-sm">
               <Database class="h-4 w-4 text-emerald-600" />
-              PostgreSQL Storage
+              MySQL 8 Storage
             </div>
             <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
               <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
@@ -222,7 +222,7 @@ watch(() => [query.search, store.activeRunId], () => {
             </span>
           </div>
           <p class="mt-2.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            All candidate sites, parameter weights, and historical suitability analysis runs are persisted in PostgreSQL with check constraints and atomic transactions.
+            All candidate sites, parameter weights, and historical suitability analysis runs are persisted in MySQL 8 with check constraints and atomic transactions.
           </p>
         </div>
         <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs font-mono">
@@ -237,7 +237,7 @@ watch(() => [query.search, store.activeRunId], () => {
           <div class="flex justify-between">
             <span class="text-slate-500">Spatial Engine:</span>
             <span class="text-emerald-600 font-semibold">
-              {{ store.spatialMode === "postgis_geography" ? "PostGIS" : "PG + Haversine" }}
+              {{ store.spatialMode === "mysql_spatial_st_distance_sphere" ? "MySQL Spatial" : "Haversine" }}
             </span>
           </div>
         </div>

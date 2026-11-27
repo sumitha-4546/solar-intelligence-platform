@@ -1,21 +1,21 @@
 services:
   db:
-    image: postgis/postgis:16-3.4
+    image: mysql:8.4
     container_name: solar_intelligence_db
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     environment:
-      POSTGRES_DB: solar_intelligence
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: solar_dev_password
+      MYSQL_DATABASE: solar_site_analyzer
+      MYSQL_ROOT_PASSWORD: solar_dev_password
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - solar_pgdata:/var/lib/postgresql/data
-      - ./database/schema/postgres_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - solar_mysqldata:/var/lib/mysql
+      - ./database/schema/mysql_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d solar_intelligence"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-psolar_dev_password"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 15
 
   backend:
     build: ./backend
@@ -25,12 +25,13 @@ services:
       DJANGO_DEBUG: "False"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:8080
-      DB_NAME: solar_intelligence
-      DB_USER: postgres
+      DB_NAME: solar_site_analyzer
+      DB_USER: root
       DB_PASSWORD: solar_dev_password
       DB_HOST: db
-      DB_PORT: "5432"
-      USE_POSTGIS: "true"
+      DB_PORT: "3306"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     ports:
       - "8000:8000"
     depends_on:
@@ -51,4 +52,4 @@ services:
       - backend
 
 volumes:
-  solar_pgdata:
+  solar_mysqldata:

@@ -457,7 +457,7 @@ function addToCompare() {
               Site Coordinates & Nearby Sites (30 km)
             </h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Spatial proximity powered by PostgreSQL / PostGIS layer
+              Spatial proximity powered by MySQL ST_Distance_Sphere
             </p>
           </div>
           <div ref="miniMapRef" class="mt-3 h-52 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"></div>

@@ -35,7 +35,7 @@ export const solarApi = {
       total_sites: number;
       total_analysis_runs: number;
       latest_run_id: number | null;
-      spatial: { database_vendor: string; postgis_enabled: boolean; spatial_mode: string };
+      spatial: { database_vendor: string; mysql_spatial_enabled?: boolean; spatial_mode: string };
     }>("/health");
     return data;
   },
@@ -59,7 +59,7 @@ export const solarApi = {
       count: number;
       run_id: number | null;
       weights: ScoringWeights;
-      spatial: { database_vendor: string; postgis_enabled: boolean; spatial_mode: string };
+      spatial: { database_vendor: string; mysql_spatial_enabled?: boolean; spatial_mode: string };
       bounds: [[number, number], [number, number]] | null;
       sites: SiteRecord[];
       geojson: { type: "FeatureCollection"; features: unknown[] };

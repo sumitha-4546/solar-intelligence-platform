@@ -7,7 +7,7 @@ OpenAPI 3 Schema: `http://127.0.0.1:8000/api/schema/`
 ## Endpoints
 
 ### 1. `GET /api/health`
-Returns database connectivity status, site count, analysis run count, and active spatial mode (`postgis_geography` or `postgresql_haversine_fallback`).
+Returns database connectivity status, site count, analysis run count, and active spatial mode (`mysql_spatial_st_distance_sphere` or `haversine_bbox_fallback`).
 
 ### 2. `GET /api/sites`
 List sites with suitability scores, filtering, sorting, and pagination.
@@ -52,7 +52,7 @@ Lists persisted `AnalysisRun` records and retrieves full site rankings and weigh
 Returns current active weights, original assessment default weights, and parameter descriptions.
 
 ### 9. `GET /api/statistics`
-Returns real PostgreSQL-computed KPIs, score distribution, category distribution, top 10 & bottom 10 sites, regional & land-type breakdowns, parameter averages, and recent activity. Supports `region`, `land_type`, `min_score`, `max_score`, and `run_id` query filters.
+Returns live MySQL-computed KPIs, score distribution, category distribution, top 10 & bottom 10 sites, regional & land-type breakdowns, parameter averages, and recent activity. Supports `region`, `land_type`, `min_score`, `max_score`, and `run_id` query filters.
 
 ### 10. `GET /api/export`
 Exports filtered sites and active scoring results as downloadable CSV (`format=csv`) or JSON (`format=json`). Respects `search`, `region`, `land_type`, `category`, `min_score`, `max_score`, and `run_id`.

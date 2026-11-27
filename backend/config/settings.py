@@ -1,8 +1,8 @@
 """
 Django settings for Solar Intelligence Platform.
 
-Supports PostgreSQL with optional PostGIS spatial engine (`USE_POSTGIS=true`)
-and automatic standard PostgreSQL fallback (`USE_POSTGIS=false`).
+Configured for MySQL 8+ via PyMySQL with spatial distance calculations
+using MySQL ST_Distance_Sphere and Haversine fallback.
 """
 
 from __future__ import annotations
@@ -23,8 +23,6 @@ ALLOWED_HOSTS = [
     h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()
 ]
 
-USE_POSTGIS = os.getenv("USE_POSTGIS", "false").strip().lower() in {"1", "true", "yes"}
-
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -32,7 +30,6 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    *(["django.contrib.gis"] if USE_POSTGIS else []),
     "corsheaders",
     "rest_framework",
     "drf_spectacular",
@@ -74,21 +71,19 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-DB_ENGINE = (
-    "django.contrib.gis.db.backends.postgis"
-    if USE_POSTGIS
-    else "django.db.backends.postgresql"
-)
-
 DATABASES = {
     "default": {
-        "ENGINE": DB_ENGINE,
-        "NAME": os.getenv("DB_NAME", "solar_intelligence"),
-        "USER": os.getenv("DB_USER", "postgres"),
+        "ENGINE": "django.db.backends.mysql",
+        "NAME": os.getenv("DB_NAME", "solar_site_analyzer"),
+        "USER": os.getenv("DB_USER", "root"),
         "PASSWORD": os.getenv("DB_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "localhost"),
-        "PORT": os.getenv("DB_PORT", "5432"),
+        "PORT": os.getenv("DB_PORT", "3306"),
         "CONN_MAX_AGE": 60,
+        "OPTIONS": {
+            "charset": "utf8mb4",
+            "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+        },
     }
 }
 

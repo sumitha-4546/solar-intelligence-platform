@@ -23,7 +23,7 @@ export const useSolarStore = defineStore("solar", () => {
   const compareSiteIds = ref<number[]>([9, 4, 16]);
   const darkMode = ref<boolean>(false);
   const allSitesCache = ref<SiteRecord[]>([]);
-  const spatialMode = ref<string>("postgresql_haversine_fallback");
+  const spatialMode = ref<string>("mysql_spatial_st_distance_sphere");
 
   async function refreshGlobalState() {
     try {

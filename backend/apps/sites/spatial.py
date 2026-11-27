@@ -1,9 +1,9 @@
 """
-Spatial Query Service with PostGIS / Standard PostgreSQL Fallback.
+Spatial Query Service for MySQL 8+ with Haversine Fallback.
 
-Uses PostGIS ST_DWithin and ST_Distance when the PostGIS extension is active
-in PostgreSQL, and seamlessly falls back to indexed bounding-box filtering plus
-Haversine geodesic distance calculation on standard PostgreSQL.
+Uses MySQL's native spherical distance function (`ST_Distance_Sphere`)
+when connected to MySQL 8+, and falls back cleanly to indexed bounding-box
+filtering plus Haversine great-circle calculations otherwise.
 """
 
 from __future__ import annotations
@@ -11,19 +11,18 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
-from django.conf import settings
 from django.db import connection
 
 EARTH_RADIUS_KM = 6371.0088
 
 
-def is_postgis_available() -> bool:
-    """Return True if USE_POSTGIS is enabled and PostGIS extension is installed."""
-    if not getattr(settings, "USE_POSTGIS", False):
+def is_mysql_spatial_available() -> bool:
+    """Return True when running on MySQL 8+ with ST_Distance_Sphere support."""
+    if connection.vendor != "mysql":
         return False
     try:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT 1 FROM pg_extension WHERE extname = 'postgis';")
+            cursor.execute("SELECT ST_Distance_Sphere(POINT(77.0, 11.0), POINT(77.1, 11.1));")
             return cursor.fetchone() is not None
     except Exception:
         return False
@@ -31,12 +30,16 @@ def is_postgis_available() -> bool:
 
 def get_spatial_capabilities() -> dict[str, object]:
     """Report active database backend and spatial mode for diagnostics and UI."""
-    postgis_active = is_postgis_available()
+    mysql_spatial = is_mysql_spatial_available()
     vendor = connection.vendor
     return {
         "database_vendor": vendor,
-        "postgis_enabled": postgis_active,
-        "spatial_mode": "postgis_geography" if postgis_active else "postgresql_haversine_fallback",
+        "mysql_spatial_enabled": mysql_spatial,
+        "spatial_mode": (
+            "mysql_spatial_st_distance_sphere"
+            if mysql_spatial
+            else "haversine_bbox_fallback"
+        ),
     }
 
 
@@ -62,28 +65,38 @@ def find_nearby_sites(
     """
     Filter and sort sites within `radius_km` of `(center_lat, center_lon)`.
 
-    Uses PostGIS ST_DWithin/ST_Distance when available, or bounding-box + Haversine
-    when running on standard PostgreSQL.
+    Uses MySQL ST_Distance_Sphere with bounding-box pre-filter when available,
+    or in-memory bounding-box + Haversine fallback.
     """
-    if is_postgis_available():
+    lat_delta = radius_km / 111.32
+    cos_lat = max(0.01, abs(math.cos(math.radians(center_lat))))
+    lon_delta = radius_km / (111.32 * cos_lat)
+
+    if is_mysql_spatial_available():
         with connection.cursor() as cursor:
             cursor.execute(
                 """
                 SELECT
                     site_id,
-                    ST_Distance(
-                        ST_SetSRID(ST_MakePoint(longitude::double precision, latitude::double precision), 4326)::geography,
-                        ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+                    ST_Distance_Sphere(
+                        POINT(CAST(longitude AS DOUBLE), CAST(latitude AS DOUBLE)),
+                        POINT(%s, %s)
                     ) / 1000.0 AS distance_km
                 FROM sites
-                WHERE ST_DWithin(
-                    ST_SetSRID(ST_MakePoint(longitude::double precision, latitude::double precision), 4326)::geography,
-                    ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography,
-                    %s
-                )
+                WHERE latitude BETWEEN %s AND %s
+                  AND longitude BETWEEN %s AND %s
+                HAVING distance_km <= %s
                 ORDER BY distance_km ASC;
                 """,
-                [center_lon, center_lat, center_lon, center_lat, radius_km * 1000.0],
+                [
+                    center_lon,
+                    center_lat,
+                    center_lat - lat_delta,
+                    center_lat + lat_delta,
+                    center_lon - lon_delta,
+                    center_lon + lon_delta,
+                    radius_km,
+                ],
             )
             distances = {row[0]: round(float(row[1]), 2) for row in cursor.fetchall()}
 
@@ -94,11 +107,6 @@ def find_nearby_sites(
         ]
         matched.sort(key=lambda item: item[1])
         return matched[:limit] if limit else matched
-
-    # Standard PostgreSQL fallback: bounding-box pre-filter + Haversine
-    lat_delta = radius_km / 111.32
-    cos_lat = max(0.01, abs(math.cos(math.radians(center_lat))))
-    lon_delta = radius_km / (111.32 * cos_lat)
 
     results: list[tuple[object, float]] = []
     for site in sites:

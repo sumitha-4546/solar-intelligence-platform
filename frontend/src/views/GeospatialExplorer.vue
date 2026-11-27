@@ -35,7 +35,7 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const basemap = ref<"standard" | "satellite">("standard");
 const useClustering = ref(true);
-const spatialMode = ref<string>("postgresql_haversine_fallback");
+const spatialMode = ref<string>("mysql_spatial_st_distance_sphere");
 const copiedCoords = ref(false);
 
 const regions = ref<string[]>([]);

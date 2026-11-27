@@ -194,7 +194,7 @@ describe("Solar Intelligence UI Components & Views", () => {
       total_sites: 50,
       total_analysis_runs: 1,
       latest_run_id: 1,
-      spatial: { database_vendor: "postgresql", postgis_enabled: false, spatial_mode: "postgresql_haversine_fallback" },
+      spatial: { database_vendor: "mysql", mysql_spatial_enabled: true, spatial_mode: "mysql_spatial_st_distance_sphere" },
     });
     const analyzeSpy = vi.spyOn(solarApi, "analyze").mockResolvedValue({
       preview: true,
@@ -253,7 +253,7 @@ describe("Solar Intelligence UI Components & Views", () => {
       count: 1,
       run_id: 1,
       weights: { solar: 0.35, area: 0.25, grid: 0.2, slope: 0.15, infrastructure: 0.05 },
-      spatial: { database_vendor: "postgresql", postgis_enabled: false, spatial_mode: "postgresql_haversine_fallback" },
+      spatial: { database_vendor: "mysql", mysql_spatial_enabled: true, spatial_mode: "mysql_spatial_st_distance_sphere" },
       bounds: [[11.0, 77.1], [11.1, 77.2]],
       sites: [
         {
